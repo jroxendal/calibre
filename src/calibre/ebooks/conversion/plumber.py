@@ -1212,24 +1212,38 @@ OptionRecommendation(name='search_replace',
             transform_css_rules = self.opts.transform_css_rules
             if isinstance(transform_css_rules, (str, bytes)):
                 transform_css_rules = json.loads(transform_css_rules)
-        flattener = CSSFlattener(fbase=fbase, fkey=fkey,
-                lineh=line_height,
-                untable=needs_old_markup,
-                unfloat=needs_old_markup,
-                page_break_on_body=self.output_plugin.file_type in ('mobi',
-                    'lit'),
-                transform_css_rules=transform_css_rules,
-                specializer=partial(self.output_plugin.specialize_css_for_output,
-                    self.log, self.opts))
-        flattener(self.oeb, self.opts)
-        self.opts._final_base_font_size = fbase
+        preserve_epub_css = (
+            os.environ.get('CALIBRE_PRESERVE_EPUB_INPUT_CSS', '').strip().lower()
+            in {'1', 'true', 'yes'}
+            and self.input_fmt in {'epub', 'kepub'}
+            and self.output_plugin.file_type in {'epub', 'kepub'}
+        )
+        if preserve_epub_css:
+            self.log.info(
+                'Skipping CSS flattening and fake margin cleanup for EPUB input/output'
+                ' because CALIBRE_PRESERVE_EPUB_INPUT_CSS is enabled'
+            )
+            self.opts._final_base_font_size = fbase
+        else:
+            flattener = CSSFlattener(fbase=fbase, fkey=fkey,
+                    lineh=line_height,
+                    untable=needs_old_markup,
+                    unfloat=needs_old_markup,
+                    page_break_on_body=self.output_plugin.file_type in ('mobi',
+                        'lit'),
+                    transform_css_rules=transform_css_rules,
+                    specializer=partial(self.output_plugin.specialize_css_for_output,
+                        self.log, self.opts))
+            flattener(self.oeb, self.opts)
+            self.opts._final_base_font_size = fbase
 
         self.opts.insert_blank_line = oibl
         self.opts.remove_paragraph_spacing = orps
 
-        from calibre.ebooks.oeb.transforms.page_margin import RemoveAdobeMargins, RemoveFakeMargins
-        RemoveFakeMargins()(self.oeb, self.log, self.opts)
-        RemoveAdobeMargins()(self.oeb, self.log, self.opts)
+        if not preserve_epub_css:
+            from calibre.ebooks.oeb.transforms.page_margin import RemoveAdobeMargins, RemoveFakeMargins
+            RemoveFakeMargins()(self.oeb, self.log, self.opts)
+            RemoveAdobeMargins()(self.oeb, self.log, self.opts)
 
         if self.opts.embed_all_fonts:
             from calibre.ebooks.oeb.transforms.embed_fonts import EmbedFonts
